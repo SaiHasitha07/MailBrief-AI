@@ -1,33 +1,8 @@
 """
 MailBrief AI
 ============
-Reads Gmail → filters emails → summarizes with local Ollama AI
-→ sends digest back to your Gmail.
-
-SETUP
------
-
-1. Create virtual environment
-
-   python3 -m venv .venv
-
-2. Activate it
-
-   source .venv/bin/activate
-
-3. Install packages
-
-   pip install -r requirements.txt
-
-4. Put credentials.json in this folder
-
-5. Make sure Ollama is running locally with llama3.2:
-
-   ollama run llama3.2
-
-6. Run
-
-   python agent.py
+Reads Gmail -> filters emails -> summarizes with local Ollama AI
+-> sends digest back to your Gmail.
 """
 
 import os
@@ -53,12 +28,10 @@ def load_env():
     env_path = os.path.join(os.path.dirname(__file__), ".env")
     if not os.path.exists(env_path):
         return
-    with open(env_path, "r") as f:
+    with open(env_path, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if "=" not in line:
+            if not line or line.startswith("#") or "=" not in line:
                 continue
             key, value = line.split("=", 1)
             key = key.strip()
@@ -69,11 +42,6 @@ def load_env():
 
 load_env()
 
-
-# ─────────────────────────────────────────────────────────────
-# CONFIG
-# ─────────────────────────────────────────────────────────────
-
 SCOPES = [
     "https://googleapis.com",
     "https://googleapis.com",
@@ -81,7 +49,6 @@ SCOPES = [
 
 CONFIG_FILE = "config.json"
 TOKEN_FILE = "token.json"
-
 
 STYLE_MAP = {
     "bullet": "3 to 5 concise bullet points",
@@ -91,15 +58,9 @@ STYLE_MAP = {
 }
 
 
-# ─────────────────────────────────────────────────────────────
-# CONFIG HELPERS
-# ─────────────────────────────────────────────────────────────
-
 def load_config():
-
     if os.path.exists(CONFIG_FILE):
-
-        with open(CONFIG_FILE, "r") as f:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             return json.load(f)
 
     return {
@@ -114,85 +75,50 @@ def load_config():
 
 
 def save_config(cfg):
-
-    with open(CONFIG_FILE, "w") as f:
+    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
-
     print("Config saved.")
 
 
-# ─────────────────────────────────────────────────────────────
-# GMAIL AUTH
-# ─────────────────────────────────────────────────────────────
-
 def get_gmail_service():
-
     creds = None
 
     if os.path.exists(TOKEN_FILE):
-
-        creds = Credentials.from_authorized_user_file(
-            TOKEN_FILE,
-            SCOPES
-        )
+        creds = Credentials.from_authorized_user_file(TOKEN_FILE, SCOPES)
 
     if not creds or not creds.valid:
-
         if creds and creds.expired and creds.refresh_token:
-
             creds.refresh(Request())
-
         else:
-
-            flow = InstalledAppFlow.from_client_secrets_file(
-                "credentials.json",
-                SCOPES
-            )
-
+            if not os.path.exists("credentials.json"):
+                raise FileNotFoundError(
+                    "credentials.json not found! Place it in this folder."
+                )
+            flow = InstalledAppFlow.from_client_secrets_file("credentials.json", SCOPES)
             creds = flow.run_local_server(port=0)
 
-        with open(TOKEN_FILE, "w") as token:
+        with open(TOKEN_FILE, "w", encoding="utf-8") as token:
             token.write(creds.to_json())
 
     return build("gmail", "v1", credentials=creds)
 
 
-# ─────────────────────────────────────────────────────────────
-# EMAIL BODY EXTRACTION
-# ─────────────────────────────────────────────────────────────
-
 def extract_body(payload):
-
     if payload.get("mimeType") == "text/plain":
-
         data = payload.get("body", {}).get("data")
-
         if data:
-
-            return base64.urlsafe_b64decode(
-                data
-            ).decode(
-                "utf-8",
-                errors="ignore"
-            )
+            return base64.urlsafe_b64decode(data).decode("utf-8", errors="ignore")
 
     for part in payload.get("parts", []):
-
         result = extract_body(part)
-
         if result:
             return result
 
     return ""
 
 
-# ─────────────────────────────────────────────────────────────
-# FETCH EMAILS
-# ─────────────────────────────────────────────────────────────
-
 def fetch_emails(service, max_results=50):
-
-    print(f"\n[1/5] Fetching up to {max_results} emails from Gmail…")
+    print(f"\n[1/5] Fetching up to {max_results} emails from Gmail...")
 
     result = service.users().messages().list(
         userId="me",
@@ -201,15 +127,13 @@ def fetch_emails(service, max_results=50):
     ).execute()
 
     messages = result.get("messages", [])
-
     emails = []
 
     for msg in messages:
-
         raw = service.users().messages().get(
             userId="me",
             id=msg["id"],
-            format="full"
+            format="full",
         ).execute()
 
         headers = {
@@ -228,17 +152,9 @@ def fetch_emails(service, max_results=50):
         })
 
     print(f"Fetched {len(emails)} emails.")
-
     return emails
-
-
-# ─────────────────────────────────────────────────────────────
-# FILTER EMAILS
-# ─────────────────────────────────────────────────────────────
-
 def filter_emails(emails, cfg):
-
-    print("\n[2/5] Filtering emails…")
+    print("\n[2/5] Filtering emails...")
 
     watched = [x.lower() for x in cfg.get("watched_senders", [])]
     keywords = [x.lower() for x in cfg.get("keywords", [])]
@@ -251,8 +167,6 @@ def filter_emails(emails, cfg):
     matched = []
 
     for email in emails:
-
-        # Skip digest emails sent by the agent itself
         if any(s in email["subject"].lower() for s in skip_subjects):
             print(f"Skipping digest email: {email['subject']}")
             continue
@@ -270,13 +184,7 @@ def filter_emails(emails, cfg):
     return matched
 
 
-# ─────────────────────────────────────────────────────────────
-# SUMMARIZATION
-# ─────────────────────────────────────────────────────────────
-
 def classify_and_summarize(emails, cfg):
-    """Use Ollama (local AI) to summarize emails."""
-
     if not emails:
         return []
 
@@ -284,13 +192,12 @@ def classify_and_summarize(emails, cfg):
 
     style = STYLE_MAP.get(
         cfg.get("summarization_style", "short"),
-        STYLE_MAP["short"]
+        STYLE_MAP["short"],
     )
 
     results = []
 
     for i, email in enumerate(emails, 1):
-
         print(f"\nProcessing email {i}/{len(emails)}...")
         print(f"Subject: {email['subject']}")
 
@@ -308,46 +215,36 @@ Respond with ONLY this JSON, nothing else:
 {{"summary": "your {style} summary here", "action_items": ["action 1", "action 2"]}}"""
 
         try:
-
             print("Sending request to Ollama...")
 
             def ask_ollama():
                 data = json.dumps({
                     "model": "llama3.2",
                     "prompt": prompt,
-                    "stream": False
-                }).encode()
+                    "stream": False,
+                }).encode("utf-8")
 
                 req = urllib.request.Request(
                     "http://localhost:11434/api/generate",
                     data=data,
-                    headers={"Content-Type": "application/json"}
+                    headers={"Content-Type": "application/json"},
                 )
 
                 with urllib.request.urlopen(req, timeout=60) as resp:
-                    result = json.loads(resp.read())
+                    result = json.loads(resp.read().decode("utf-8"))
                     return result["response"]
 
             with concurrent.futures.ThreadPoolExecutor() as executor:
-
                 future = executor.submit(ask_ollama)
-
                 try:
                     raw = future.result(timeout=60)
-
                 except concurrent.futures.TimeoutError:
-                    raise Exception(
-                        "Ollama request timed out after 60 seconds"
-                    )
+                    raise Exception("Ollama request timed out after 60 seconds")
 
             print("Received response from Ollama.")
 
-            raw = raw.strip()
-            raw = raw.replace("```json", "")
-            raw = raw.replace("```", "")
-            raw = raw.strip()
+            raw = raw.strip().replace("```json", "").replace("```", "").strip()
 
-            # Extract JSON if Ollama adds extra text
             start = raw.find("{")
             end = raw.rfind("}") + 1
             if start != -1 and end != 0:
@@ -358,48 +255,40 @@ Respond with ONLY this JSON, nothing else:
 
             try:
                 parsed = json.loads(raw)
-
             except Exception:
                 parsed = {
                     "summary": raw,
-                    "action_items": []
+                    "action_items": [],
                 }
 
         except Exception as e:
-
             print(f"\nOllama Error: {e}")
-
             parsed = {
                 "summary": "Failed to summarize email.",
-                "action_items": []
+                "action_items": [],
             }
 
         results.append({
             **email,
-            **parsed
+            **parsed,
         })
 
         print(f"Done email {i}/{len(emails)}")
-
         time.sleep(1)
 
     return results
 
 
-# ─────────────────────────────────────────────────────────────
-# BUILD DIGEST
-# ─────────────────────────────────────────────────────────────
-
 def build_digest(processed_emails):
+    print("\n[4/5] Building digest...")
 
-    print("\n[4/5] Building digest…")
+    if not processed_emails:
+        return "No matching emails found today."
 
-    today = datetime.now().strftime(
-        "%A, %d %B %Y"
-    )
+    today = datetime.now().strftime("%A, %d %B %Y")
 
     lines = [
-        f"MailBrief AI Personal Digest — {today}",
+        f"MailBrief AI Personal Digest - {today}",
         "=" * 50,
         "",
     ]
@@ -407,5 +296,79 @@ def build_digest(processed_emails):
     actions = []
 
     for email in processed_emails:
-
         lines.append(f"From: {email['from']}")
+        lines.append(f"Subject: {email['subject']}")
+        lines.append(f"Summary: {email['summary']}")
+        lines.append("")
+        actions.extend(email.get("action_items", []))
+
+    if actions:
+        lines.append("ACTION ITEMS")
+        lines.append("-" * 20)
+        for a in actions:
+            lines.append(f"* {a}")
+
+    return "\n".join(lines)
+
+
+def send_digest(service, digest, cfg):
+    print("\n[5/5] Sending digest...")
+
+    to_email = cfg.get("digest_email") or cfg["my_email"]
+
+    print("\nDIGEST PREVIEW\n")
+    print(digest)
+
+    confirm = input(f"\nSend digest to {to_email}? (y/N): ").strip().lower()
+
+    if confirm != "y":
+        print("Cancelled.")
+        return
+
+    msg = MIMEMultipart()
+    msg["To"] = to_email
+    msg["From"] = "me"
+    msg["Subject"] = "Your MailBrief AI Digest"
+    msg.attach(MIMEText(digest, "plain", "utf-8"))
+
+    raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("utf-8")
+
+    service.users().messages().send(
+        userId="me",
+        body={"raw": raw},
+    ).execute()
+
+    print("Digest sent successfully.")
+
+
+def run_agent():
+    print("\nMailBrief AI")
+    print("=" * 40)
+
+    cfg = load_config()
+
+    if not cfg.get("my_email"):
+        cfg["my_email"] = input("Enter your Gmail address: ").strip()
+
+    if not cfg.get("watched_senders"):
+        print("\nAdd watched senders.")
+        while True:
+            sender = input("Sender email (Enter to stop): ").strip()
+            if not sender:
+                break
+            cfg["watched_senders"].append(sender)
+
+    save_config(cfg)
+
+    service = get_gmail_service()
+    emails = fetch_emails(service, cfg.get("max_emails", 50))
+    matched = filter_emails(emails, cfg)
+    processed = classify_and_summarize(matched, cfg)
+    digest = build_digest(processed)
+    send_digest(service, digest, cfg)
+
+    print("\nAgent complete.")
+
+
+if __name__ == "__main__":
+    run_agent()
