@@ -1,0 +1,29 @@
+{
+  "my_email": "hasithasweetu@gmail.com",
+  "watched_senders": [
+    "boss@company.com",
+    "alerts@github.com",
+    "no-reply@linkedin.com",
+    "support@bank.com",
+    "no-reply@https://google.com",
+    "no-reply@google.com",
+    "hasithasweetu@gmail.com"
+  ],
+  "skip_subjects": [
+    "Your MailBrief AI Digest",
+    "Your Daily Gmail Digest"
+  ],
+  "keywords": [
+    "urgent",
+    "invoice",
+    "meeting",
+    "security",
+    "deadline",
+    "report",
+    "action required",
+    "reminder"
+  ],
+  "summarization_style": "short",
+  "max_emails": 50,
+  "digest_email": "hasithasweetu@gmail.com"
+}
