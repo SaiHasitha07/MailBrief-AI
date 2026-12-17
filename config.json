@@ -3,14 +3,11 @@
   "watched_senders": [
     "boss@company.com",
     "alerts@github.com",
-    "no-reply@linkedin.com",
-    "support@bank.com",
-    "no-reply@https://google.com",
-    "no-reply@google.com",
-    "hasithasweetu@gmail.com"
+    "support@bank.com"
   ],
   "skip_subjects": [
-    "Your MailBrief AI Digest",
+    "Your Mail Brief AI Digest",
+    "Your Gmail AI Digest",
     "Your Daily Gmail Digest"
   ],
   "keywords": [
@@ -18,10 +15,7 @@
     "invoice",
     "meeting",
     "security",
-    "deadline",
-    "report",
-    "action required",
-    "reminder"
+    "deadline"
   ],
   "summarization_style": "short",
   "max_emails": 50,
