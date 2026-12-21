@@ -1,0 +1,26 @@
+{
+  "my_email": "your.email@gmail.com",
+  "watched_senders": [
+    "recruiter@company.com",
+    "notifications@github.com",
+    "manager@company.com"
+  ],
+  "skip_subjects": [
+    "MailBrief-AI Digest",
+    "Your Gmail AI Digest",
+    "Your Daily Gmail Digest"
+  ],
+  "keywords": [
+    "urgent",
+    "interview",
+    "meeting",
+    "deadline",
+    "application",
+    "assessment",
+    "security",
+    "action required",
+    "reminder"
+  ],
+  "summarization_style": "short",
+  "max_emails": 50
+}
