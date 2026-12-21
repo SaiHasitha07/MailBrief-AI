@@ -1,0 +1,56 @@
+# MailBrief-AI contributor guide
+
+Maintained by [Hasitha](https://github.com/SaiHasitha07).
+
+Use this guide when changing [agent.py](agent.py) or reviewing a patch. For installation and Gmail authorization, see [SETUP.md](SETUP.md).
+
+## Start with an offline check
+
+Run these commands from the project folder with Python 3.10 or later.
+
+```bash
+python -m py_compile agent.py
+python agent.py --demo
+```
+
+The sample digest should include **Interview invitation** and **Confirm by Monday.** It should omit **Weekly deals**. The demo uses a fixed summary and exercises filtering and formatting. It makes no Gmail or Ollama requests.
+
+## Where to make changes
+
+| Task | Functions in agent.py | Behavior to preserve |
+| --- | --- | --- |
+| Add a configuration option | `validate`, `main` | Validate before connecting to Gmail. Update the public example and README together. |
+| Change Gmail access | `gmail`, `inbox` | Read inbox messages without modifying them. Apply the fetch limit before filtering. |
+| Improve email parsing | `decode`, `clean`, `VisibleText` | Prefer plain text, fall back to HTML and keep up to 6,000 cleaned body characters. |
+| Adjust filtering | `matches` | Apply subject exclusions first. Match a sender address, exact domain or keyword. |
+| Change summary style | `STYLES`, `summarize` | Keep short, bullet, tldr and full available. Validate the model response before formatting. |
+| Change digest layout | `digest` | Keep each task with its source message. Flag unreadable messages and failed summaries. |
+| Change delivery | `main`, `send` | Preview by default. Require both `--send` and an explicit affirmative response before sending. |
+
+## Test changes without a real inbox
+
+Use synthetic messages and Python’s `unittest.mock`. For example, run this snippet in a Python interpreter opened in the project folder to check that past digests stay excluded even when both inclusion lists are empty.
+
+```python
+from agent import matches
+
+cfg = {"watched_senders": [], "keywords": [], "skip_subjects": ["Old digest"]}
+mail = {"sender": "jobs@example.org", "subject": "Interview", "body": "Tuesday"}
+assert matches(mail, cfg)
+assert not matches({**mail, "subject": "Old digest"}, cfg)
+assert not matches({**mail, "subject": "MailBrief-AI Digest"}, cfg)
+```
+
+For changes beyond filtering, check the relevant cases below.
+
+- **Parsing** — Supply an HTML-only message with a style block. Verify that the visible text survives and the CSS stays out of the digest.
+- **Summaries** — Pass a fake function as `summarize_one` to `digest`. Have it raise `ValueError` for one message, then return a summary and task list for the next. Verify both messages appear.
+- **Delivery** — Mock the Gmail messages resource and `builtins.input`. Verify that pressing Enter makes zero send calls and typing `y` makes exactly one.
+
+## Privacy and model behavior
+
+Keep `config.json`, `credentials.json`, `token.json` and `.env` local. Use fictional addresses in tests, screenshots and documentation. Avoid logging message bodies, OAuth tokens or raw model output.
+
+The default model is `llama3.2`. The optional `OLLAMA_MODEL` environment variable selects another model. The app posts the sender, subject and extracted body to `http://127.0.0.1:11434/api/generate`. Use a locally installed model for private mail.
+
+Treat email content as untrusted input. The model supplies a summary string and an action_items list of strings. Keep the recipient and delivery decision under application control. Review deadlines against the original email.
